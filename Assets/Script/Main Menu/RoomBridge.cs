@@ -8,14 +8,18 @@ public class JoinedPlayerData
 {
     public string controlScheme;   // "Keyboard", "Gamepad", dll
     public InputDevice[] devices;  // device fisik yang dipakai player ini join
+    public int colorIndex;         // warna pilihan di lobi: 0 Merah, 1 Biru, 2 Hijau, 3 Kuning (= index di JoinedPlayers)
     public bool eliminated;        // true = sudah dipecat, tidak ikut ronde berikutnya
+                                   // (slot warna yang tidak dipilih siapa pun juga ditandai true)
 }
 
 // Jembatan statis (static bridge) untuk membawa data device yang sudah
 // join di scene Room/Lobby ke scene minigame.
 public static class RoomBridge
 {
-    // Urut sesuai urutan join: index 0 = Merah, 1 = Biru, 2 = Hijau, 3 = Kuning.
+    // Disusun RoomManager saat Start sesuai WARNA pilihan di lobi:
+    // index 0 = Merah, 1 = Biru, 2 = Hijau, 3 = Kuning. Warna yang tidak dipilih
+    // tetap ada sebagai slot kosong (eliminated = true, devices kosong).
     // Urutan TIDAK PERNAH berubah selama satu sesi (yang dipecat hanya ditandai eliminated),
     // jadi index = slot warna = index Drop Zone.
     public static List<JoinedPlayerData> JoinedPlayers = new List<JoinedPlayerData>();
