@@ -58,10 +58,11 @@ public class RoomManager : MonoBehaviour
     public Color emptyNoteTint = new Color(0.55f, 0.55f, 0.55f, 1f);
     [Tooltip("(Opsional) Kalau diisi, dipasang ke Image semua Press Icons saat mulai")]
     public Sprite pressIconSprite;
-    [Tooltip("(Opsional) Kalau diisi, dipasang ke Image semua Left Arrows saat mulai")]
-    public Sprite leftArrowSprite;
-    [Tooltip("(Opsional) Kalau diisi, dipasang ke Image semua Right Arrows saat mulai")]
-    public Sprite rightArrowSprite;
+    [Tooltip("(Opsional) Satu sprite panah untuk kiri & kanan semua notepad. " +
+             "Panah di sisi yang berlawanan dengan arah sprite diputar 180 derajat.")]
+    public Sprite arrowSprite;
+    [Tooltip("Centang kalau sprite panah menghadap ke KANAN, kosongkan kalau menghadap ke KIRI")]
+    public bool arrowSpritePointsRight = true;
 
     [Header("Tombol Start")]
     public Button startButton;
@@ -125,11 +126,24 @@ public class RoomManager : MonoBehaviour
         }
 
         SetupIcons(pressIcons, pressIconSprite, "Press Icon");
-        SetupIcons(leftArrows, leftArrowSprite, "Left Arrow");
-        SetupIcons(rightArrows, rightArrowSprite, "Right Arrow");
+        SetupIcons(leftArrows, arrowSprite, "Left Arrow");
+        SetupIcons(rightArrows, arrowSprite, "Right Arrow");
+        // Putar panah yang arahnya berlawanan dengan sprite (180 derajat di sumbu Z)
+        RotateIcons(arrowSpritePointsRight ? leftArrows : rightArrows, 180f);
+        RotateIcons(arrowSpritePointsRight ? rightArrows : leftArrows, 0f);
 
         ResetRoomState();
         blockAutoActivate = false; // reset awal bukan karena tombol kembali
+    }
+
+    private static void RotateIcons(GameObject[] icons, float zAngle)
+    {
+        if (icons == null) return;
+        foreach (GameObject icon in icons)
+        {
+            if (icon != null)
+                icon.transform.localRotation = Quaternion.Euler(0f, 0f, zAngle);
+        }
     }
 
     // Pasang sprite ke semua icon kalau diisi. Icon tanpa sprite disembunyikan

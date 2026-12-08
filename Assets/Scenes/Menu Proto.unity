@@ -2784,8 +2784,8 @@ MonoBehaviour:
   emptyNoteSprite: {fileID: 0}
   emptyNoteTint: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   pressIconSprite: {fileID: 0}
-  leftArrowSprite: {fileID: 0}
-  rightArrowSprite: {fileID: 0}
+  arrowSprite: {fileID: 0}
+  arrowSpritePointsRight: 1
   startButton: {fileID: 1095978373}
   minPlayersToStart: 2
   disabledStartAlpha: 0.4
