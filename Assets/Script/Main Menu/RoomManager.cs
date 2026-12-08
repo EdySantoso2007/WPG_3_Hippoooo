@@ -19,6 +19,7 @@ using UnityEngine.UI;
 // 2. Player tekan X  : join, notepad berwarna (default posisi 1 Merah, 2 Biru, dst,
 //                      loncat ke warna kosong berikutnya kalau sudah dikunci player lain).
 //                      Kiri/kanan (analog, D-pad, A/D, panah) = ganti warna.
+//                      Sprite kiri/kanan notepad (leftArrows/rightArrows) tampil selama memilih.
 // 3. Tekan X lagi    : warna dikunci + ikon check. Warna itu hilang dari pilihan player lain.
 // 4. B / Esc         : setelah confirm = buka kunci warna, saat memilih = keluar dari slot,
 //                      dari device yang belum join = kembali ke menu.
@@ -43,6 +44,10 @@ public class RoomManager : MonoBehaviour
     public GameObject[] checkIcons = new GameObject[4];
     [Tooltip("Icon 'press X/Kotak' di tiap notepad, urut sesuai posisi Player 1-4")]
     public GameObject[] pressIcons = new GameObject[4];
+    [Tooltip("Sprite di KIRI tiap notepad, tampil hanya saat player memilih warna. Urut posisi Player 1-4")]
+    public GameObject[] leftArrows = new GameObject[4];
+    [Tooltip("Sprite di KANAN tiap notepad, tampil hanya saat player memilih warna. Urut posisi Player 1-4")]
+    public GameObject[] rightArrows = new GameObject[4];
 
     [Header("Sprite")]
     [Tooltip("Sprite notepad warna, urutan WAJIB: Merah, Biru, Hijau, Kuning (sama dengan PlayerManager)")]
@@ -53,6 +58,10 @@ public class RoomManager : MonoBehaviour
     public Color emptyNoteTint = new Color(0.55f, 0.55f, 0.55f, 1f);
     [Tooltip("(Opsional) Kalau diisi, dipasang ke Image semua Press Icons saat mulai")]
     public Sprite pressIconSprite;
+    [Tooltip("(Opsional) Kalau diisi, dipasang ke Image semua Left Arrows saat mulai")]
+    public Sprite leftArrowSprite;
+    [Tooltip("(Opsional) Kalau diisi, dipasang ke Image semua Right Arrows saat mulai")]
+    public Sprite rightArrowSprite;
 
     [Header("Tombol Start")]
     public Button startButton;
@@ -115,32 +124,34 @@ public class RoomManager : MonoBehaviour
                 startCanvasGroup = startButton.gameObject.AddComponent<CanvasGroup>();
         }
 
-        SetupPressIcons();
+        SetupIcons(pressIcons, pressIconSprite, "Press Icon");
+        SetupIcons(leftArrows, leftArrowSprite, "Left Arrow");
+        SetupIcons(rightArrows, rightArrowSprite, "Right Arrow");
 
         ResetRoomState();
         blockAutoActivate = false; // reset awal bukan karena tombol kembali
     }
 
-    // Pasang sprite icon "press" kalau diisi. Icon tanpa sprite disembunyikan
+    // Pasang sprite ke semua icon kalau diisi. Icon tanpa sprite disembunyikan
     // supaya tidak tampil sebagai kotak putih.
-    private void SetupPressIcons()
+    private void SetupIcons(GameObject[] icons, Sprite sprite, string label)
     {
-        if (pressIcons == null) return;
+        if (icons == null) return;
 
-        for (int i = 0; i < pressIcons.Length; i++)
+        for (int i = 0; i < icons.Length; i++)
         {
-            if (pressIcons[i] == null) continue;
+            if (icons[i] == null) continue;
 
-            Image img = pressIcons[i].GetComponent<Image>();
+            Image img = icons[i].GetComponent<Image>();
             if (img == null) continue;
 
-            if (pressIconSprite != null)
-                img.sprite = pressIconSprite;
+            if (sprite != null)
+                img.sprite = sprite;
 
             if (img.sprite == null)
             {
-                Debug.LogWarning($"[RoomManager] Press Icon posisi {i + 1} belum punya sprite, icon disembunyikan.");
-                pressIcons[i] = null;
+                Debug.LogWarning($"[RoomManager] {label} posisi {i + 1} belum punya sprite, icon disembunyikan.");
+                icons[i] = null;
                 img.gameObject.SetActive(false);
             }
         }
@@ -419,7 +430,10 @@ public class RoomManager : MonoBehaviour
                 }
             }
 
+            bool choosing = s != null && s.state == SlotState.Choosing;
             SetActiveSafe(pressIcons, i, s == null);
+            SetActiveSafe(leftArrows, i, choosing);
+            SetActiveSafe(rightArrows, i, choosing);
             SetActiveSafe(checkIcons, i, s != null && s.state == SlotState.Confirmed);
         }
 
