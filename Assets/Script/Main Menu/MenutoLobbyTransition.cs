@@ -76,9 +76,12 @@ public class MenutoLobbyTransition : MonoBehaviour
         ApplyParallax(settingsCamera, settingsCamInitialRot, input);
         ApplyParallax(creditsCamera, creditsCamInitialRot, input);
 
-        // B = kembali ke menu dari panel selain Main Menu
+        // B = kembali ke menu dari panel selain Main Menu.
+        // Di Lobby, B ditangani RoomManager per player (B dari player yang sudah join =
+        // batal warna / keluar slot; B dari device yang belum join = kembali ke menu).
         Gamepad pad = Gamepad.current;
-        if (pad != null && pad.buttonEast.wasPressedThisFrame && activeCamera != menuCamera)
+        bool lobbyHandlesBack = activeCamera == lobbyCamera && roomManager != null;
+        if (pad != null && pad.buttonEast.wasPressedThisFrame && activeCamera != menuCamera && !lobbyHandlesBack)
             OnBackToMenuButtonPressed();
     }
 
