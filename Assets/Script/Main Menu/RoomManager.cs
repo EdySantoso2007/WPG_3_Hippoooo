@@ -17,7 +17,9 @@ using UnityEngine.UI;
 // - Joining Behavior      : Join Players When Join Action Is Triggered (X Xbox / Kotak PS / E keyboard)
 //
 // ALUR LOBI (per player):
-// 0. Slot kosong (belum ada controller): notepad abu-abu + teks "Press X / E to join" + ikon.
+// 0. Slot kosong (belum ada controller): notepad abu-abu + teks "Press X to join" + ikon
+//    (teks "Player N" yang ada di notepad diganti isinya, jadi hanya satu yang tampil).
+//    Petunjuk "Keyboard [ikon]  PlayStation [ikon]" dibuat di pojok kanan bawah Lobby Panel.
 //    Begitu gamepad TERDETEKSI tersambung, slot pertama yang kosong otomatis jadi "Player N"
 //    (notepad berwarna default, belum memilih). Keyboard masuk lewat tombol E.
 // 1. Controller tersambung: teks "Player N" + ikon "press X/Kotak" untuk mulai memilih warna.
@@ -71,20 +73,24 @@ public class RoomManager : MonoBehaviour
     public bool arrowSpritePointsRight = true;
 
     [Header("Teks Slot")]
-    [Tooltip("(Opsional) Font teks 'Press ... to join' / 'Player N'. Kosong = font default TextMeshPro")]
-    public TMP_FontAsset labelFont;
-    public Color labelColor = new Color(0.15f, 0.15f, 0.15f, 1f);
-    [Tooltip("Teks slot kosong. {0} diisi nama tombol join.")]
-    public string joinPromptFormat = "Press {0} to join";
-    [Tooltip("Nama tombol join yang ditampilkan di slot kosong (belum ada controller)")]
-    public string joinKeyLabel = "X / E";
-    [Tooltip("Nama tombol 'mulai memilih warna' untuk controller PlayStation")]
-    public string playStationConfirmLabel = "Square";
-    [Tooltip("(Opsional) Ikon tombol Kotak, dipakai menggantikan Press Icon Sprite kalau controller-nya PlayStation")]
-    public Sprite pressIconSpritePlayStation;
-    [Tooltip("Posisi & ukuran teks relatif terhadap notepad (kiri ikon press)")]
-    public Vector2 labelPosition = new Vector2(-40f, -14f);
-    public Vector2 labelSize = new Vector2(170f, 60f);
+    [Tooltip("Teks 'Player N' yang sudah ada di tiap notepad, urut posisi Player 1-4. " +
+             "Kosong = dicari otomatis (TMP anak notepad yang teksnya diawali 'Player').")]
+    public TMP_Text[] playerLabels = new TMP_Text[4];
+    [Tooltip("Teks di slot kosong, menggantikan 'Player N' sampai controller tersambung")]
+    public string joinPromptText = "Press X to join";
+
+    [Header("Petunjuk Tombol (pojok kanan bawah, di luar billboard)")]
+    [Tooltip("Ikon tombol join keyboard (E)")]
+    public Sprite keyboardIcon;
+    [Tooltip("Ikon tombol join PlayStation (Kotak). Juga dipakai di ikon press notepad untuk controller PlayStation.")]
+    public Sprite playStationIcon;
+    [Tooltip("(Opsional) Font petunjuk. Kosong = sama dengan font teks Player 1")]
+    public TMP_FontAsset hintFont;
+    public Color hintColor = Color.white;
+    public float hintFontSize = 28f;
+    public float hintIconSize = 40f;
+    [Tooltip("Jarak dari pojok kanan bawah Lobby Panel (x ke kiri, y ke atas)")]
+    public Vector2 hintMargin = new Vector2(30f, 30f);
 
     [Header("Tombol Start")]
     public Button startButton;
@@ -117,7 +123,7 @@ public class RoomManager : MonoBehaviour
     }
 
     private LobbySlot[] slots = new LobbySlot[4];
-    private TextMeshProUGUI[] labels = new TextMeshProUGUI[4];
+    private TMP_Text[] labels = new TMP_Text[4];
     private Sprite defaultPressSprite;
     private PlayerInputManager playerInputManager;
     private CanvasGroup startCanvasGroup;
@@ -151,7 +157,8 @@ public class RoomManager : MonoBehaviour
 
         SetupIcons(pressIcons, pressIconSprite, "Press Icon");
         defaultPressSprite = pressIconSprite;
-        CreateLabels();
+        FindPlayerLabels();
+        CreateHint();
         SetupIcons(leftArrows, arrowSprite, "Left Arrow");
         SetupIcons(rightArrows, arrowSprite, "Right Arrow");
         // Putar panah yang arahnya berlawanan dengan sprite (180 derajat di sumbu Z)
@@ -162,33 +169,92 @@ public class RoomManager : MonoBehaviour
         blockAutoActivate = false; // reset awal bukan karena tombol kembali
     }
 
-    // Teks "Press X / E to join" / "Player N" dibuat lewat kode, jadi scene tidak perlu diubah.
-    private void CreateLabels()
+    // Pakai teks "Player N" yang sudah ada di scene (satu teks per notepad, isinya diganti).
+    private void FindPlayerLabels()
     {
-        labels = new TextMeshProUGUI[slots.Length];
+        labels = new TMP_Text[slots.Length];
         for (int i = 0; i < slots.Length; i++)
         {
+            if (playerLabels != null && i < playerLabels.Length && playerLabels[i] != null)
+            {
+                labels[i] = playerLabels[i];
+                continue;
+            }
+
             if (noteImages == null || i >= noteImages.Length || noteImages[i] == null) continue;
+            foreach (TMP_Text t in noteImages[i].GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (t.text.TrimStart().StartsWith("Player"))
+                {
+                    labels[i] = t;
+                    break;
+                }
+            }
 
-            var go = new GameObject("Join Label", typeof(RectTransform));
-            go.layer = noteImages[i].gameObject.layer;
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(noteImages[i].transform, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = labelPosition;
-            rt.sizeDelta = labelSize;
-
-            var tmp = go.AddComponent<TextMeshProUGUI>();
-            if (labelFont != null) tmp.font = labelFont;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = labelColor;
-            tmp.enableAutoSizing = true;
-            tmp.fontSizeMin = 10f;
-            tmp.fontSizeMax = 36f;
-            tmp.raycastTarget = false;
-            labels[i] = tmp;
+            if (labels[i] == null)
+                Debug.LogWarning($"[RoomManager] Teks 'Player {i + 1}' tidak ditemukan di notepad posisi {i + 1}.");
         }
+    }
+
+    // Petunjuk "Keyboard [ikon]  PlayStation [ikon]" di pojok kanan bawah Lobby Panel.
+    private void CreateHint()
+    {
+        if (roomPanel == null) return;
+        var panel = roomPanel.transform as RectTransform;
+        if (panel == null) return;
+
+        TMP_FontAsset font = hintFont;
+        if (font == null && labels.Length > 0 && labels[0] != null) font = labels[0].font;
+
+        var root = new GameObject("Join Hint", typeof(RectTransform));
+        root.layer = roomPanel.layer;
+        var rt = (RectTransform)root.transform;
+        rt.SetParent(panel, false);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
+        rt.anchoredPosition = new Vector2(-hintMargin.x, hintMargin.y);
+
+        var layout = root.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing = 12f;
+        layout.childAlignment = TextAnchor.MiddleRight;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+        var fitter = root.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        AddHintText(rt, "Keyboard", font);
+        AddHintIcon(rt, keyboardIcon, "Keyboard Icon");
+        AddHintText(rt, "  PlayStation", font);
+        AddHintIcon(rt, playStationIcon, "PlayStation Icon");
+    }
+
+    private void AddHintText(RectTransform parent, string text, TMP_FontAsset font)
+    {
+        var go = new GameObject(text.Trim() + " Text", typeof(RectTransform));
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        var tmp = go.AddComponent<TextMeshProUGUI>();
+        if (font != null) tmp.font = font;
+        tmp.text = text;
+        tmp.fontSize = hintFontSize;
+        tmp.color = hintColor;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.alignment = TextAlignmentOptions.MidlineRight;
+        tmp.raycastTarget = false;
+    }
+
+    private void AddHintIcon(RectTransform parent, Sprite sprite, string name)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        var img = go.AddComponent<Image>();
+        img.sprite = sprite;
+        img.preserveAspect = true;
+        img.raycastTarget = false;
+        if (sprite == null) img.color = new Color(1f, 1f, 1f, 0f); // belum diisi: tetap ambil tempat tapi tak terlihat
+        var le = go.AddComponent<LayoutElement>();
+        le.preferredWidth = le.preferredHeight = hintIconSize;
     }
 
     private static void RotateIcons(GameObject[] icons, float zAngle)
@@ -596,7 +662,7 @@ public class RoomManager : MonoBehaviour
         if (img == null) return;
 
         bool ps = s != null && IsPlayStation(s);
-        Sprite want = (ps && pressIconSpritePlayStation != null) ? pressIconSpritePlayStation : defaultPressSprite;
+        Sprite want = (ps && playStationIcon != null) ? playStationIcon : defaultPressSprite;
         if (want != null && img.sprite != want) img.sprite = want;
     }
 
@@ -611,10 +677,8 @@ public class RoomManager : MonoBehaviour
     {
         if (labels == null || i >= labels.Length || labels[i] == null) return;
 
-        // Slot kosong: "Press X / E to join". Sudah tersambung / join: "Player N".
-        labels[i].text = s == null
-            ? string.Format(joinPromptFormat, joinKeyLabel)
-            : "Player " + (i + 1);
+        // Satu teks per notepad: slot kosong = prompt join, sudah tersambung = "Player N".
+        labels[i].text = s == null ? joinPromptText : "Player " + (i + 1);
     }
 
     private Sprite GetColorSprite(int color)
