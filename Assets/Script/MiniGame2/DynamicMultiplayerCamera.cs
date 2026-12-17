@@ -42,6 +42,16 @@ public class DynamicMultiplayerCamera : MonoBehaviour
     [Tooltip("Kalau pemain tidak ada di zona manapun: centang = pakai kamera jauh, hilangkan = pakai kamera dekat.")]
     public bool outsideZonesUseFar = false;
 
+    [Header("Mode Zones: Auto-Fit (semua pemain harus masuk layar)")]
+    [Tooltip("Kalau dicentang, kamera otomatis mundur supaya semua pemain terlihat. Jarak dari zona dipakai sebagai jarak MINIMUM.")]
+    public bool autoFitPlayers = true;
+    [Tooltip("Ruang kosong di kiri/kanan layar (0.1 = 10% dari lebar layar).")]
+    [Range(0f, 0.4f)] public float fitPaddingX = 0.12f;
+    [Tooltip("Ruang kosong di atas/bawah layar. Besarkan kalau bawah layar tertutup UI skor.")]
+    [Range(0f, 0.5f)] public float fitPaddingY = 0.25f;
+    [Tooltip("Batas atas jarak kamera dari auto-fit, supaya kamera tidak mundur tanpa batas.")]
+    public float maxFitDistance = 20f;
+
     [Tooltip("Hanya untuk melihat nilai saat Play Mode (membantu mengatur Min/Max Player Spread).")]
     public float debugCurrentSpread;
     public float debugCurrentDistance;
@@ -280,6 +290,13 @@ public class DynamicMultiplayerCamera : MonoBehaviour
         if (zoomMode == ZoomMode.Zones)
         {
             targetDist = GetZoneTargetDistance();
+
+            // Zona = jarak minimum. Kalau pemain terlalu berjauhan, mundur sampai semuanya muat.
+            if (autoFitPlayers)
+            {
+                float fitDist = Mathf.Min(GetFitDistance(), maxFitDistance);
+                targetDist = Mathf.Max(targetDist, fitDist);
+            }
         }
         else
         {
@@ -438,6 +455,39 @@ public class DynamicMultiplayerCamera : MonoBehaviour
     Vector3 GetCenterPoint()
     {
         return TryGetBounds(out Bounds b) ? b.center : transform.position;
+    }
+
+    // Hitung jarak kamera minimum supaya SEMUA pemain masuk layar.
+    // Dihitung di ruang kamera: tiap pemain harus berada dalam frustum (dikurangi padding).
+    float GetFitDistance()
+    {
+        if (!TryGetBounds(out Bounds b)) return 0f;
+
+        Vector3 center = b.center;
+        Quaternion rot = transform.rotation;
+        Vector3 right = rot * Vector3.right;
+        Vector3 up = rot * Vector3.up;
+        Vector3 fwd = rot * Vector3.forward;
+
+        float tanV = Mathf.Tan(fixedFOV * 0.5f * Mathf.Deg2Rad) * (1f - fitPaddingY);
+        float tanH = Mathf.Tan(fixedFOV * 0.5f * Mathf.Deg2Rad) * cam.aspect * (1f - fitPaddingX);
+
+        float needed = 0f;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (targets[i] == null) continue;
+
+            Vector3 r = targets[i].position - center;
+            float x = Mathf.Abs(Vector3.Dot(r, right));
+            float y = Mathf.Abs(Vector3.Dot(r, up));
+            float depth = Vector3.Dot(r, fwd); // makin besar = makin jauh dari kamera
+
+            // Syarat: x <= (d + depth) * tanH  dan  y <= (d + depth) * tanV
+            float dx = x / tanH - depth;
+            float dy = y / tanV - depth;
+            needed = Mathf.Max(needed, Mathf.Max(dx, dy));
+        }
+        return needed;
     }
 
     // Tentukan jarak kamera dari zona tempat pemain berada.
