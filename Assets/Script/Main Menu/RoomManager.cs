@@ -423,6 +423,9 @@ public class RoomManager : MonoBehaviour
 
         SyncGamepads();
 
+        // NOTE: ini hanya untuk kebutuhan testing. Hapus sebelum rilis.
+        if (TestingKeyboardEnterJoin()) return;
+
         // B / Esc dari device yang BELUM join = kembali ke menu.
         // Dicek sebelum input player, supaya player yang baru keluar dari slot
         // dengan tombol yang sama tidak ikut melempar ke menu.
@@ -639,6 +642,40 @@ public class RoomManager : MonoBehaviour
             return true;
 
         return false;
+    }
+
+    // NOTE: ini hanya untuk kebutuhan testing. Hapus sebelum rilis.
+    // Enter di keyboard yang BELUM join = join (sama seperti E): langsung memilih warna.
+    // Setelah join, Enter kembali berfungsi sebagai Start.
+    private bool TestingKeyboardEnterJoin()
+    {
+        Keyboard k = Keyboard.current;
+        if (k == null) return false;
+        if (!(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) return false;
+        if (FindSlotByDevice(k) >= 0) return false;
+
+        int index = System.Array.IndexOf(slots, null);
+        if (index < 0)
+        {
+            Debug.Log($"[TESTING] Maksimal {slots.Length} Player, join Enter ditolak.");
+            return false;
+        }
+
+        var devices = Mouse.current != null
+            ? new InputDevice[] { k, Mouse.current }
+            : new InputDevice[] { k };
+
+        slots[index] = new LobbySlot
+        {
+            controlScheme = "Keyboard&Mouse",
+            devices = devices,
+            state = SlotState.Choosing,
+            colorIndex = FindFreeColor(index, 1, index),
+            joinFrame = Time.frameCount
+        };
+        RefreshUI();
+        Debug.Log($"[TESTING] Keyboard join lewat Enter, posisi ke-{index + 1}.");
+        return true;
     }
 
     private bool IsInActiveSlot(InputDevice device)
