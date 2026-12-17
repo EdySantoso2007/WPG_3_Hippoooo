@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.DualShock;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -15,14 +17,18 @@ using UnityEngine.UI;
 // - Joining Behavior      : Join Players When Join Action Is Triggered (X Xbox / Kotak PS / E keyboard)
 //
 // ALUR LOBI (per player):
-// 1. Notepad kosong  : abu-abu + ikon "press X/Kotak".
-// 2. Player tekan X  : join, notepad berwarna (default posisi 1 Merah, 2 Biru, dst,
+// 0. Slot kosong (belum ada controller): notepad abu-abu + teks "Press X / E to join" + ikon.
+//    Begitu gamepad TERDETEKSI tersambung, slot pertama yang kosong otomatis jadi "Player N"
+//    (notepad berwarna default, belum memilih). Keyboard masuk lewat tombol E.
+// 1. Controller tersambung: teks "Player N" + ikon "press X/Kotak" untuk mulai memilih warna.
+// 2. Player tekan X  : mulai memilih warna, notepad berwarna (default posisi 1 Merah, 2 Biru, dst,
 //                      loncat ke warna kosong berikutnya kalau sudah dikunci player lain).
 //                      Kiri/kanan (analog, D-pad, A/D, panah) = ganti warna.
 //                      Sprite kiri/kanan notepad (leftArrows/rightArrows) tampil selama memilih.
 // 3. Tekan X lagi    : warna dikunci + ikon check. Warna itu hilang dari pilihan player lain.
-// 4. B / Esc         : setelah confirm = buka kunci warna, saat memilih = keluar dari slot,
-//                      dari device yang belum join = kembali ke menu.
+// 4. B / Esc         : setelah confirm = buka kunci warna, saat memilih = kembali ke "Player N"
+//                      (belum memilih), dari "Player N" / device yang belum join = kembali ke menu.
+//                      Gamepad dicabut = slot-nya kosong lagi.
 // 5. Start (A / Enter, atau klik) hanya bisa kalau minimal minPlayersToStart player sudah
 //    confirm DAN tidak ada player yang masih memilih warna. Tombol dibuat transparan selama belum bisa.
 //
@@ -64,6 +70,22 @@ public class RoomManager : MonoBehaviour
     [Tooltip("Centang kalau sprite panah menghadap ke KANAN, kosongkan kalau menghadap ke KIRI")]
     public bool arrowSpritePointsRight = true;
 
+    [Header("Teks Slot")]
+    [Tooltip("(Opsional) Font teks 'Press ... to join' / 'Player N'. Kosong = font default TextMeshPro")]
+    public TMP_FontAsset labelFont;
+    public Color labelColor = new Color(0.15f, 0.15f, 0.15f, 1f);
+    [Tooltip("Teks slot kosong. {0} diisi nama tombol join.")]
+    public string joinPromptFormat = "Press {0} to join";
+    [Tooltip("Nama tombol join yang ditampilkan di slot kosong (belum ada controller)")]
+    public string joinKeyLabel = "X / E";
+    [Tooltip("Nama tombol 'mulai memilih warna' untuk controller PlayStation")]
+    public string playStationConfirmLabel = "Square";
+    [Tooltip("(Opsional) Ikon tombol Kotak, dipakai menggantikan Press Icon Sprite kalau controller-nya PlayStation")]
+    public Sprite pressIconSpritePlayStation;
+    [Tooltip("Posisi & ukuran teks relatif terhadap notepad (kiri ikon press)")]
+    public Vector2 labelPosition = new Vector2(-40f, -14f);
+    public Vector2 labelSize = new Vector2(170f, 60f);
+
     [Header("Tombol Start")]
     public Button startButton;
     [Tooltip("Minimal jumlah player yang sudah confirm warna sebelum tombol Start bisa ditekan")]
@@ -81,7 +103,7 @@ public class RoomManager : MonoBehaviour
     [Tooltip("Analog harus digerakkan melewati nilai ini untuk ganti warna")]
     [Range(0.3f, 0.9f)] public float stickThreshold = 0.6f;
 
-    private enum SlotState { Choosing, Confirmed }
+    private enum SlotState { Connected, Choosing, Confirmed }
 
     // Data player di lobi. null = posisi notepad masih kosong.
     private class LobbySlot
@@ -95,6 +117,8 @@ public class RoomManager : MonoBehaviour
     }
 
     private LobbySlot[] slots = new LobbySlot[4];
+    private TextMeshProUGUI[] labels = new TextMeshProUGUI[4];
+    private Sprite defaultPressSprite;
     private PlayerInputManager playerInputManager;
     private CanvasGroup startCanvasGroup;
     private bool gameStarting = false;
@@ -126,6 +150,8 @@ public class RoomManager : MonoBehaviour
         }
 
         SetupIcons(pressIcons, pressIconSprite, "Press Icon");
+        defaultPressSprite = pressIconSprite;
+        CreateLabels();
         SetupIcons(leftArrows, arrowSprite, "Left Arrow");
         SetupIcons(rightArrows, arrowSprite, "Right Arrow");
         // Putar panah yang arahnya berlawanan dengan sprite (180 derajat di sumbu Z)
@@ -134,6 +160,35 @@ public class RoomManager : MonoBehaviour
 
         ResetRoomState();
         blockAutoActivate = false; // reset awal bukan karena tombol kembali
+    }
+
+    // Teks "Press X / E to join" / "Player N" dibuat lewat kode, jadi scene tidak perlu diubah.
+    private void CreateLabels()
+    {
+        labels = new TextMeshProUGUI[slots.Length];
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (noteImages == null || i >= noteImages.Length || noteImages[i] == null) continue;
+
+            var go = new GameObject("Join Label", typeof(RectTransform));
+            go.layer = noteImages[i].gameObject.layer;
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(noteImages[i].transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = labelPosition;
+            rt.sizeDelta = labelSize;
+
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            if (labelFont != null) tmp.font = labelFont;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = labelColor;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 10f;
+            tmp.fontSizeMax = 36f;
+            tmp.raycastTarget = false;
+            labels[i] = tmp;
+        }
     }
 
     private static void RotateIcons(GameObject[] icons, float zAngle)
@@ -214,6 +269,8 @@ public class RoomManager : MonoBehaviour
 
         if (!roomActive) return;
 
+        SyncGamepads();
+
         // B / Esc dari device yang BELUM join = kembali ke menu.
         // Dicek sebelum input player, supaya player yang baru keluar dari slot
         // dengan tombol yang sama tidak ikut melempar ke menu.
@@ -250,7 +307,8 @@ public class RoomManager : MonoBehaviour
     // Return true kalau ada yang berubah (perlu refresh UI)
     private bool HandleSlotInput(int index, LobbySlot s)
     {
-        if (CancelPressed(s))
+        // Connected + B = kembali ke menu, ditangani di Update (BackPressedByUnjoinedDevice)
+        if (s.state != SlotState.Connected && CancelPressed(s))
         {
             if (s.state == SlotState.Confirmed)
             {
@@ -260,11 +318,23 @@ public class RoomManager : MonoBehaviour
             }
             else
             {
-                // Keluar dari slot
-                slots[index] = null;
-                Debug.Log($"Player {index + 1} keluar dari lobi.");
+                // Berhenti memilih, kembali ke "Player N" (controller masih tersambung)
+                s.state = SlotState.Connected;
+                Debug.Log($"Player {index + 1} berhenti memilih warna.");
             }
             return true;
+        }
+
+        if (s.state == SlotState.Connected)
+        {
+            if (ConfirmPressed(s))
+            {
+                s.state = SlotState.Choosing;
+                s.colorIndex = FindFreeColor(s.colorIndex, 1, index);
+                Debug.Log($"Player {index + 1} mulai memilih warna.");
+                return true;
+            }
+            return false;
         }
 
         if (s.state != SlotState.Choosing) return false;
@@ -368,17 +438,67 @@ public class RoomManager : MonoBehaviour
 
     private bool BackPressedByUnjoinedDevice()
     {
+        // Slot yang baru "Player N" (belum memilih warna) dihitung sama dengan belum join
         foreach (Gamepad g in Gamepad.all)
         {
-            if (g.buttonEast.wasPressedThisFrame && FindSlotByDevice(g) < 0)
+            if (g.buttonEast.wasPressedThisFrame && !IsInActiveSlot(g))
                 return true;
         }
 
         Keyboard k = Keyboard.current;
-        if (k != null && k.escapeKey.wasPressedThisFrame && FindSlotByDevice(k) < 0)
+        if (k != null && k.escapeKey.wasPressedThisFrame && !IsInActiveSlot(k))
             return true;
 
         return false;
+    }
+
+    private bool IsInActiveSlot(InputDevice device)
+    {
+        int i = FindSlotByDevice(device);
+        return i >= 0 && slots[i].state != SlotState.Connected;
+    }
+
+    // Gamepad yang tersambung otomatis menempati slot kosong pertama ("Player N").
+    // Gamepad yang dicabut mengosongkan slot-nya.
+    private void SyncGamepads()
+    {
+        bool changed = false;
+
+        for (int i = 0; i < slots.Length; i++)
+        {
+            LobbySlot s = slots[i];
+            if (s == null) continue;
+            foreach (InputDevice d in s.devices)
+            {
+                if (d is Gamepad && Gamepad.all.IndexOf((Gamepad)d) < 0)
+                {
+                    slots[i] = null;
+                    changed = true;
+                    Debug.Log($"Gamepad Player {i + 1} dicabut, slot dikosongkan.");
+                    break;
+                }
+            }
+        }
+
+        foreach (Gamepad g in Gamepad.all)
+        {
+            if (FindSlotByDevice(g) >= 0) continue;
+            int index = System.Array.IndexOf(slots, null);
+            if (index < 0) break;
+
+            slots[index] = new LobbySlot
+            {
+                controlScheme = "Gamepad",
+                devices = new InputDevice[] { g },
+                state = SlotState.Connected,
+                colorIndex = FindFreeColor(index, 1, index),
+                joinFrame = Time.frameCount
+            };
+            changed = true;
+            Debug.Log($"Gamepad tersambung, jadi Player {index + 1}.");
+        }
+
+        if (changed) RefreshUI();
     }
 
     // ---------- Warna ----------
@@ -445,7 +565,10 @@ public class RoomManager : MonoBehaviour
             }
 
             bool choosing = s != null && s.state == SlotState.Choosing;
-            SetActiveSafe(pressIcons, i, s == null);
+            // Ikon "press X" tampil di slot kosong dan di "Player N" (sebelum mulai memilih warna)
+            SetActiveSafe(pressIcons, i, s == null || s.state == SlotState.Connected);
+            UpdatePressIconSprite(i, s);
+            UpdateLabel(i, s);
             SetActiveSafe(leftArrows, i, choosing);
             SetActiveSafe(rightArrows, i, choosing);
             SetActiveSafe(checkIcons, i, s != null && s.state == SlotState.Confirmed);
@@ -456,6 +579,35 @@ public class RoomManager : MonoBehaviour
             startButton.interactable = canStart;
         if (startCanvasGroup != null)
             startCanvasGroup.alpha = canStart ? 1f : disabledStartAlpha;
+    }
+
+    // Controller PlayStation: ganti ikon X jadi ikon Kotak (kalau sprite-nya diisi)
+    private void UpdatePressIconSprite(int i, LobbySlot s)
+    {
+        if (pressIcons == null || i >= pressIcons.Length || pressIcons[i] == null) return;
+        Image img = pressIcons[i].GetComponent<Image>();
+        if (img == null) return;
+
+        bool ps = s != null && IsPlayStation(s);
+        Sprite want = (ps && pressIconSpritePlayStation != null) ? pressIconSpritePlayStation : defaultPressSprite;
+        if (want != null && img.sprite != want) img.sprite = want;
+    }
+
+    private static bool IsPlayStation(LobbySlot s)
+    {
+        foreach (InputDevice d in s.devices)
+            if (d is DualShockGamepad) return true;
+        return false;
+    }
+
+    private void UpdateLabel(int i, LobbySlot s)
+    {
+        if (labels == null || i >= labels.Length || labels[i] == null) return;
+
+        // Slot kosong: "Press X / E to join". Sudah tersambung / join: "Player N".
+        labels[i].text = s == null
+            ? string.Format(joinPromptFormat, joinKeyLabel)
+            : "Player " + (i + 1);
     }
 
     private Sprite GetColorSprite(int color)
@@ -477,7 +629,8 @@ public class RoomManager : MonoBehaviour
         int confirmed = 0;
         foreach (LobbySlot s in slots)
         {
-            if (s == null) continue;
+            // "Player N" yang belum memilih warna tidak ikut dihitung dan tidak menahan Start
+            if (s == null || s.state == SlotState.Connected) continue;
             if (s.state != SlotState.Confirmed) return false;
             confirmed++;
         }
@@ -527,7 +680,9 @@ public class RoomManager : MonoBehaviour
         {
             controlScheme = playerInput.currentControlScheme,
             devices = playerInput.devices.ToArray(),
-            state = SlotState.Choosing,
+            // Keyboard: tombol E = join sekaligus mulai memilih warna. Gamepad lolos sini cuma
+            // kalau belum ter-sync, jadi masuk sebagai "Player N" dulu.
+            state = IsKeyboardJoin(playerInput) ? SlotState.Choosing : SlotState.Connected,
             // Default: posisi 1 Merah, 2 Biru, dst. Kalau sudah dikunci, ambil warna kosong berikutnya.
             colorIndex = FindFreeColor(index, 1, index),
             joinFrame = Time.frameCount
@@ -541,6 +696,13 @@ public class RoomManager : MonoBehaviour
         RefreshUI();
 
         Debug.Log($"Device join ke room, posisi ke-{index + 1}, warna awal {ColorName(slots[index].colorIndex)}, control scheme: {scheme}");
+    }
+
+    private static bool IsKeyboardJoin(PlayerInput pi)
+    {
+        foreach (InputDevice d in pi.devices)
+            if (d is Keyboard) return true;
+        return false;
     }
 
     // Posisi player yang memakai device ini. -1 kalau belum join.
