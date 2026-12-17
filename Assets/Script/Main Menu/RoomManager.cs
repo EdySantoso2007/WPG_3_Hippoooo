@@ -132,6 +132,7 @@ public class RoomManager : MonoBehaviour
         public InputDevice[] devices;
         public SlotState state;
         public int colorIndex;
+        public bool keyboardB;  // NOTE: hanya untuk kebutuhan testing. Player keyboard ke-2 (\ / panah / Backspace)
         public int joinFrame;   // input di frame join diabaikan, supaya tekanan join tidak langsung confirm
         public bool stickHeld;  // analog harus kembali ke tengah dulu sebelum ganti warna lagi
     }
@@ -424,7 +425,7 @@ public class RoomManager : MonoBehaviour
         SyncGamepads();
 
         // NOTE: ini hanya untuk kebutuhan testing. Hapus sebelum rilis.
-        if (TestingKeyboardEnterJoin()) return;
+        if (TestingKeyboardBJoin()) return;
 
         // B / Esc dari device yang BELUM join = kembali ke menu.
         // Dicek sebelum input player, supaya player yang baru keluar dari slot
@@ -573,7 +574,7 @@ public class RoomManager : MonoBehaviour
         foreach (InputDevice d in s.devices)
         {
             if (d is Gamepad g && g.buttonWest.wasPressedThisFrame) return true;
-            if (d is Keyboard k && k.eKey.wasPressedThisFrame) return true;
+            if (d is Keyboard k && (s.keyboardB ? k.backslashKey : k.eKey).wasPressedThisFrame) return true;
         }
         return false;
     }
@@ -583,7 +584,7 @@ public class RoomManager : MonoBehaviour
         foreach (InputDevice d in s.devices)
         {
             if (d is Gamepad g && g.buttonEast.wasPressedThisFrame) return true;
-            if (d is Keyboard k && k.escapeKey.wasPressedThisFrame) return true;
+            if (d is Keyboard k && (s.keyboardB ? k.backspaceKey : k.escapeKey).wasPressedThisFrame) return true;
         }
         return false;
     }
@@ -621,8 +622,11 @@ public class RoomManager : MonoBehaviour
             }
             else if (d is Keyboard k)
             {
-                if (k.aKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame) return -1;
-                if (k.dKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame) return 1;
+                // NOTE testing: kalau ada player keyboard ke-2, panah jadi miliknya; player keyboard 1 hanya A/D
+                bool useArrows = s.keyboardB || FindKeyboardBSlot() < 0;
+                bool useAD = !s.keyboardB;
+                if ((useAD && k.aKey.wasPressedThisFrame) || (useArrows && k.leftArrowKey.wasPressedThisFrame)) return -1;
+                if ((useAD && k.dKey.wasPressedThisFrame) || (useArrows && k.rightArrowKey.wasPressedThisFrame)) return 1;
             }
         }
         return 0;
@@ -645,37 +649,43 @@ public class RoomManager : MonoBehaviour
     }
 
     // NOTE: ini hanya untuk kebutuhan testing. Hapus sebelum rilis.
-    // Enter di keyboard yang BELUM join = join (sama seperti E): langsung memilih warna.
-    // Setelah join, Enter kembali berfungsi sebagai Start.
-    private bool TestingKeyboardEnterJoin()
+    // Player keyboard ke-2 di keyboard yang sama, supaya bisa tes 2 player dengan satu keyboard:
+    //   \ = join / mulai memilih / konfirmasi, panah kiri/kanan = ganti warna,
+    //   Backspace = mundur (buka kunci / berhenti memilih), Enter = Start (sama dengan player lain).
+    // Di dalam minigame kedua player keyboard tetap memakai tombol yang sama.
+    private bool TestingKeyboardBJoin()
     {
         Keyboard k = Keyboard.current;
-        if (k == null) return false;
-        if (!(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) return false;
-        if (FindSlotByDevice(k) >= 0) return false;
+        if (k == null || !k.backslashKey.wasPressedThisFrame) return false;
+        if (FindKeyboardBSlot() >= 0) return false;
 
         int index = System.Array.IndexOf(slots, null);
         if (index < 0)
         {
-            Debug.Log($"[TESTING] Maksimal {slots.Length} Player, join Enter ditolak.");
+            Debug.Log($"[TESTING] Maksimal {slots.Length} Player, join keyboard 2 ditolak.");
             return false;
         }
-
-        var devices = Mouse.current != null
-            ? new InputDevice[] { k, Mouse.current }
-            : new InputDevice[] { k };
 
         slots[index] = new LobbySlot
         {
             controlScheme = "Keyboard&Mouse",
-            devices = devices,
+            devices = new InputDevice[] { k },
             state = SlotState.Choosing,
             colorIndex = FindFreeColor(index, 1, index),
+            keyboardB = true,
             joinFrame = Time.frameCount
         };
         RefreshUI();
-        Debug.Log($"[TESTING] Keyboard join lewat Enter, posisi ke-{index + 1}.");
+        Debug.Log($"[TESTING] Player keyboard 2 join lewat \\, posisi ke-{index + 1}.");
         return true;
+    }
+
+    // NOTE: ini hanya untuk kebutuhan testing. Posisi player keyboard ke-2, -1 kalau belum join.
+    private int FindKeyboardBSlot()
+    {
+        for (int i = 0; i < slots.Length; i++)
+            if (slots[i] != null && slots[i].keyboardB) return i;
+        return -1;
     }
 
     private bool IsInActiveSlot(InputDevice device)
@@ -945,7 +955,8 @@ public class RoomManager : MonoBehaviour
     {
         for (int i = 0; i < slots.Length; i++)
         {
-            if (slots[i] == null) continue;
+            // NOTE testing: player keyboard ke-2 tidak dihitung, supaya E / Esc tetap milik player keyboard 1
+            if (slots[i] == null || slots[i].keyboardB) continue;
             foreach (InputDevice d in slots[i].devices)
             {
                 if (d != null && d.deviceId == device.deviceId)
