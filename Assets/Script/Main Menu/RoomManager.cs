@@ -90,8 +90,12 @@ public class RoomManager : MonoBehaviour
     public Sprite gamepadJoinIcon;
     [Tooltip("Ikon tombol E (keyboard)")]
     public Sprite keyboardJoinIcon;
-    [Tooltip("Ukuran ikon di prompt join")]
-    public float joinIconSize = 40f;
+    [Tooltip("Ukuran ikon di prompt join. 0 = otomatis mengikuti ukuran font teks")]
+    public float joinIconSize = 0f;
+    [Tooltip("Jarak antar teks dan ikon di prompt join")]
+    public float joinPromptSpacing = 8f;
+    [Tooltip("Lebar maksimal prompt dibanding lebar notepad. Kalau lebih lebar, prompt diperkecil")]
+    [Range(0.3f, 1f)] public float joinPromptMaxWidth = 0.9f;
     [Tooltip("(Opsional) Ikon tombol Kotak, dipakai menggantikan press-icon kalau controller-nya PlayStation")]
     public Sprite pressIconSpritePlayStation;
 
@@ -248,15 +252,36 @@ public class RoomManager : MonoBehaviour
             rt.sizeDelta = lrt.sizeDelta;
 
             var layout = root.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 6f;
+            layout.spacing = joinPromptSpacing;
             layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = layout.childForceExpandHeight = false;
 
+            // Lebar prompt mengikuti isinya, supaya teks dan ikon tidak saling menimpa
+            var fitter = root.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            float fontSize = label.enableAutoSizing ? label.fontSizeMax : label.fontSize;
+            float iconSize = joinIconSize > 0f ? joinIconSize : fontSize * 1.1f;
+
             AddPromptText(rt, pressText, label);
-            AddPromptIcon(rt, xIcon, "X Icon");
-            AddPromptIcon(rt, keyboardJoinIcon, "E Icon");
+            AddPromptIcon(rt, xIcon, "X Icon", iconSize);
+            AddPromptIcon(rt, keyboardJoinIcon, "E Icon", iconSize);
             AddPromptText(rt, toJoinText, label);
+
+            // Kalau lebih lebar dari notepad, perkecil seluruh prompt
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
+            var noteRect = lrt.parent as RectTransform;
+            if (noteRect != null && rt.rect.width > 0f)
+            {
+                float maxWidth = noteRect.rect.width * joinPromptMaxWidth;
+                if (rt.rect.width > maxWidth)
+                {
+                    float k = maxWidth / rt.rect.width;
+                    rt.localScale = new Vector3(k, k, 1f);
+                }
+            }
 
             joinPrompts[i] = root;
         }
@@ -279,7 +304,7 @@ public class RoomManager : MonoBehaviour
         tmp.raycastTarget = false;
     }
 
-    private void AddPromptIcon(RectTransform parent, Sprite sprite, string name)
+    private void AddPromptIcon(RectTransform parent, Sprite sprite, string name, float size)
     {
         if (sprite == null)
         {
@@ -294,7 +319,8 @@ public class RoomManager : MonoBehaviour
         img.preserveAspect = true;
         img.raycastTarget = false;
         var le = go.AddComponent<LayoutElement>();
-        le.preferredWidth = le.preferredHeight = joinIconSize;
+        le.preferredWidth = le.preferredHeight = size;
+        le.minWidth = le.minHeight = size;
     }
 
     private static void RotateIcons(GameObject[] icons, float zAngle)
