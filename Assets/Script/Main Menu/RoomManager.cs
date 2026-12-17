@@ -98,6 +98,14 @@ public class RoomManager : MonoBehaviour
     [Tooltip("(Opsional) Ikon tombol Kotak, dipakai menggantikan press-icon kalau controller-nya PlayStation")]
     public Sprite pressIconSpritePlayStation;
 
+    [Header("Kedip Saat Warna Diambil")]
+    [Tooltip("Lama notepad berkedip saat warnanya diambil player lain dan otomatis digeser")]
+    public float bumpBlinkDuration = 0.6f;
+    [Tooltip("Jumlah kedipan selama durasi di atas")]
+    public int bumpBlinkCount = 3;
+    [Tooltip("Alpha notepad saat 'mati' ketika berkedip")]
+    [Range(0f, 1f)] public float bumpBlinkMinAlpha = 0.2f;
+
     [Header("Tombol Start")]
     public Button startButton;
     [Tooltip("Minimal jumlah player yang sudah confirm warna sebelum tombol Start bisa ditekan")]
@@ -131,6 +139,7 @@ public class RoomManager : MonoBehaviour
     private LobbySlot[] slots = new LobbySlot[4];
     private TMP_Text[] labels = new TMP_Text[4];
     private GameObject[] joinPrompts = new GameObject[4];
+    private Coroutine[] blinkRoutines = new Coroutine[4];
     private Sprite defaultPressSprite;
     private PlayerInputManager playerInputManager;
     private CanvasGroup startCanvasGroup;
@@ -515,8 +524,45 @@ public class RoomManager : MonoBehaviour
             LobbySlot other = slots[i];
             if (i == index || other == null || other.state != SlotState.Choosing) continue;
             if (other.colorIndex == s.colorIndex)
+            {
                 other.colorIndex = FindFreeColor(other.colorIndex + 1, 1, i);
+                BlinkNote(i);
+                Debug.Log($"Warna Player {i + 1} diambil Player {index + 1}, digeser ke {ColorName(other.colorIndex)}.");
+            }
         }
+    }
+
+    // Notepad berkedip supaya player sadar warnanya berubah karena diambil player lain
+    private void BlinkNote(int i)
+    {
+        if (noteImages == null || i >= noteImages.Length || noteImages[i] == null) return;
+        if (blinkRoutines == null || blinkRoutines.Length != slots.Length)
+            blinkRoutines = new Coroutine[slots.Length];
+        if (blinkRoutines[i] != null) StopCoroutine(blinkRoutines[i]);
+        blinkRoutines[i] = StartCoroutine(BlinkRoutine(i, noteImages[i]));
+    }
+
+    private System.Collections.IEnumerator BlinkRoutine(int i, Image note)
+    {
+        float duration = Mathf.Max(0.05f, bumpBlinkDuration);
+        int count = Mathf.Max(1, bumpBlinkCount);
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            // Gelombang cosinus: mulai terang, turun ke bumpBlinkMinAlpha, naik lagi, sebanyak 'count' kali
+            float wave = 0.5f + 0.5f * Mathf.Cos(t / duration * count * 2f * Mathf.PI);
+            Color c = note.color;
+            c.a = Mathf.Lerp(bumpBlinkMinAlpha, 1f, wave);
+            note.color = c;
+            yield return null;
+        }
+
+        Color end = note.color;
+        end.a = 1f;
+        note.color = end;
+        blinkRoutines[i] = null;
+        RefreshUI();
     }
 
     private bool ConfirmPressed(LobbySlot s)
