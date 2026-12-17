@@ -78,6 +78,13 @@ public class RoomManager : MonoBehaviour
     [Tooltip("Prompt slot kosong: \"<Press Text> [ikon X] [ikon E] <To Join Text>\". " +
              "Tampil menggantikan teks 'Player N' sampai controller tersambung.")]
     public string pressText = "Press";
+    [Tooltip("Dipakai hanya kalau teks 'Player N' tidak ada di notepad: teks dibuat otomatis dengan font ini (kosong = font default TMP)")]
+    public TMP_FontAsset fallbackLabelFont;
+    public Color fallbackLabelColor = Color.white;
+    public float fallbackLabelFontSize = 36f;
+    [Tooltip("Posisi & ukuran teks otomatis relatif terhadap notepad")]
+    public Vector2 fallbackLabelPosition = new Vector2(-10f, -2f);
+    public Vector2 fallbackLabelSize = new Vector2(200f, 50f);
     public string toJoinText = "to join";
     [Tooltip("Ikon tombol X (Xbox / gamepad). Kosong = pakai Press Icon Sprite")]
     public Sprite gamepadJoinIcon;
@@ -189,8 +196,32 @@ public class RoomManager : MonoBehaviour
             }
 
             if (labels[i] == null)
-                Debug.LogWarning($"[RoomManager] Teks 'Player {i + 1}' tidak ditemukan di notepad posisi {i + 1}.");
+            {
+                Debug.LogWarning($"[RoomManager] Teks 'Player {i + 1}' tidak ditemukan di notepad posisi {i + 1}, dibuat otomatis.");
+                labels[i] = CreateFallbackLabel(noteImages[i].transform, i);
+            }
         }
+    }
+
+    private TMP_Text CreateFallbackLabel(Transform note, int i)
+    {
+        var go = new GameObject("Player Label", typeof(RectTransform));
+        go.layer = note.gameObject.layer;
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(note, false);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = fallbackLabelPosition;
+        rt.sizeDelta = fallbackLabelSize;
+
+        var tmp = go.AddComponent<TextMeshProUGUI>();
+        if (fallbackLabelFont != null) tmp.font = fallbackLabelFont;
+        tmp.fontSize = fallbackLabelFontSize;
+        tmp.color = fallbackLabelColor;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.raycastTarget = false;
+        tmp.text = "Player " + (i + 1);
+        return tmp;
     }
 
     // Prompt "Press [X] [E] to join" di posisi teks "Player N" tiap notepad.
