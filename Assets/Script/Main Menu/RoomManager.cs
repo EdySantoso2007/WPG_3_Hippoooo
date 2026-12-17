@@ -27,8 +27,8 @@ using UnityEngine.UI;
 //                      Kiri/kanan (analog, D-pad, A/D, panah) = ganti warna.
 //                      Sprite kiri/kanan notepad (leftArrows/rightArrows) tampil selama memilih.
 // 3. Tekan X lagi    : warna dikunci + ikon check. Warna itu hilang dari pilihan player lain.
-// 4. B / Esc         : setelah confirm = buka kunci warna, saat memilih = kembali ke "Player N"
-//                      (belum memilih), dari "Player N" / device yang belum join = kembali ke menu.
+// 4. B / Esc         : setelah confirm = buka kunci warna, saat memilih = kembali ke menu utama.
+//                      Dari "Player N" / device yang belum join juga kembali ke menu.
 //                      Gamepad dicabut = slot-nya kosong lagi.
 // 5. Start (A / Enter, atau klik) hanya bisa kalau minimal minPlayersToStart player sudah
 //    confirm DAN tidak ada player yang masih memilih warna. Tombol dibuat transparan selama belum bisa.
@@ -138,6 +138,7 @@ public class RoomManager : MonoBehaviour
     }
 
     private LobbySlot[] slots = new LobbySlot[4];
+    private bool backToMenuRequested = false;
     private TMP_Text[] labels = new TMP_Text[4];
     private GameObject[] joinPrompts = new GameObject[4];
     private Coroutine[] blinkRoutines = new Coroutine[4];
@@ -432,10 +433,7 @@ public class RoomManager : MonoBehaviour
         // dengan tombol yang sama tidak ikut melempar ke menu.
         if (BackPressedByUnjoinedDevice())
         {
-            if (menuTransition != null)
-                menuTransition.OnBackToMenuButtonPressed();
-            else
-                ResetRoomState();
+            BackToMenu();
             return;
         }
 
@@ -449,6 +447,15 @@ public class RoomManager : MonoBehaviour
 
             if (StartPressed(s)) startPressed = true;
             if (HandleSlotInput(i, s)) changed = true;
+            if (backToMenuRequested) break;
+        }
+
+        // Mundur dari tahap memilih warna = kembali ke menu utama
+        if (backToMenuRequested)
+        {
+            backToMenuRequested = false;
+            BackToMenu();
+            return;
         }
 
         if (changed) RefreshUI();
@@ -474,9 +481,9 @@ public class RoomManager : MonoBehaviour
             }
             else
             {
-                // Berhenti memilih, kembali ke "Player N" (controller masih tersambung)
-                s.state = SlotState.Connected;
-                Debug.Log($"Player {index + 1} berhenti memilih warna.");
+                // Mundur paling jauh sampai pemilihan warna. Mundur lagi = kembali ke menu utama.
+                backToMenuRequested = true;
+                Debug.Log($"Player {index + 1} mundur dari pemilihan warna, kembali ke menu utama.");
             }
             return true;
         }
@@ -567,6 +574,14 @@ public class RoomManager : MonoBehaviour
         note.color = end;
         blinkRoutines[i] = null;
         RefreshUI();
+    }
+
+    private void BackToMenu()
+    {
+        if (menuTransition != null)
+            menuTransition.OnBackToMenuButtonPressed();
+        else
+            ResetRoomState();
     }
 
     private bool ConfirmPressed(LobbySlot s)
