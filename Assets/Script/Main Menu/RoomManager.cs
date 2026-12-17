@@ -82,9 +82,8 @@ public class RoomManager : MonoBehaviour
     public TMP_FontAsset fallbackLabelFont;
     public Color fallbackLabelColor = Color.white;
     public float fallbackLabelFontSize = 36f;
-    [Tooltip("Posisi & ukuran teks otomatis relatif terhadap notepad")]
-    public Vector2 fallbackLabelPosition = new Vector2(-10f, -2f);
-    public Vector2 fallbackLabelSize = new Vector2(200f, 50f);
+    [Tooltip("Geser teks 'Player N' & prompt join dari TENGAH notepad (0,0 = tepat di tengah)")]
+    public Vector2 labelCenterOffset = Vector2.zero;
     public string toJoinText = "to join";
     [Tooltip("Ikon tombol X (Xbox / gamepad). Kosong = pakai Press Icon Sprite")]
     public Sprite gamepadJoinIcon;
@@ -186,6 +185,7 @@ public class RoomManager : MonoBehaviour
             if (playerLabels != null && i < playerLabels.Length && playerLabels[i] != null)
             {
                 labels[i] = playerLabels[i];
+                CenterLabel(labels[i]);
                 continue;
             }
 
@@ -195,6 +195,7 @@ public class RoomManager : MonoBehaviour
                 if (t.text.TrimStart().StartsWith("Player"))
                 {
                     labels[i] = t;
+                    CenterLabel(t);
                     break;
                 }
             }
@@ -207,15 +208,27 @@ public class RoomManager : MonoBehaviour
         }
     }
 
+    // Teks "Player N" dari scene juga diratakan ke tengah notepad
+    private void CenterLabel(TMP_Text t)
+    {
+        RectTransform rt = t.rectTransform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = labelCenterOffset;
+        t.alignment = TextAlignmentOptions.Center;
+    }
+
     private TMP_Text CreateFallbackLabel(Transform note, int i)
     {
         var go = new GameObject("Player Label", typeof(RectTransform));
         go.layer = note.gameObject.layer;
         var rt = (RectTransform)go.transform;
         rt.SetParent(note, false);
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = fallbackLabelPosition;
-        rt.sizeDelta = fallbackLabelSize;
+        // Membentang selebar notepad, teks rata tengah
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        rt.anchoredPosition = labelCenterOffset;
 
         var tmp = go.AddComponent<TextMeshProUGUI>();
         if (fallbackLabelFont != null) tmp.font = fallbackLabelFont;
@@ -244,12 +257,10 @@ public class RoomManager : MonoBehaviour
             var rt = (RectTransform)root.transform;
             var lrt = label.rectTransform;
             rt.SetParent(lrt.parent, false);
-            rt.anchorMin = lrt.anchorMin;
-            rt.anchorMax = lrt.anchorMax;
-            rt.pivot = lrt.pivot;
-            rt.anchoredPosition = lrt.anchoredPosition;
+            // Tepat di tengah notepad
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = labelCenterOffset;
             rt.localPosition = new Vector3(rt.localPosition.x, rt.localPosition.y, lrt.localPosition.z);
-            rt.sizeDelta = lrt.sizeDelta;
 
             var layout = root.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = joinPromptSpacing;
