@@ -460,6 +460,13 @@ public class RoomManager : MonoBehaviour
 
     // Gamepad yang tersambung otomatis menempati slot kosong pertama ("Player N").
     // Gamepad yang dicabut mengosongkan slot-nya.
+    private static bool IsGamepadConnected(Gamepad pad)
+    {
+        foreach (Gamepad g in Gamepad.all)
+            if (g == pad) return true;
+        return false;
+    }
+
     private void SyncGamepads()
     {
         bool changed = false;
@@ -470,7 +477,7 @@ public class RoomManager : MonoBehaviour
             if (s == null) continue;
             foreach (InputDevice d in s.devices)
             {
-                if (d is Gamepad && Gamepad.all.IndexOf((Gamepad)d) < 0)
+                if (d is Gamepad && !IsGamepadConnected((Gamepad)d))
                 {
                     slots[i] = null;
                     changed = true;
