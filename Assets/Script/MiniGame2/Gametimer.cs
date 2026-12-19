@@ -36,6 +36,10 @@ public class GameTimer : MonoBehaviour
     [Tooltip("Centang: Drop Zone milik slot yang tidak aktif dimatikan (beserta teks skornya), " +
              "supaya pemain lain tidak bisa menaruh / mencuri kotak di sana.")]
     public bool disableInactiveStorages = true;
+    [Tooltip("Garis silang tiap warna, urutan SAMA dengan Storages: Merah, Biru, Hijau, Kuning. " +
+             "Garis silang tampil di warna yang tidak aktif (belum join / sudah dipecat) " +
+             "dan disembunyikan di warna player yang ikut ronde ini.")]
+    public GameObject[] inactiveBarriers = new GameObject[4];
 
     [Header("Nama Scene")]
     public string podiumSceneName = "Podium";
@@ -69,6 +73,16 @@ public class GameTimer : MonoBehaviour
 
     void SetupInactiveStorages()
     {
+        // Garis silang: hilang di warna player yang ikut, tampil di warna yang kosong
+        if (inactiveBarriers != null)
+        {
+            for (int i = 0; i < inactiveBarriers.Length; i++)
+            {
+                if (inactiveBarriers[i] != null)
+                    inactiveBarriers[i].SetActive(!IsSlotActive(i));
+            }
+        }
+
         if (!disableInactiveStorages || storages == null) return;
 
         for (int i = 0; i < storages.Length; i++)
