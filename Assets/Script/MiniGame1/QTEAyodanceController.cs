@@ -27,7 +27,7 @@ public class QTEAyodanceController : MonoBehaviour
     public string hitYName = "HitY";
 
     [Header("Pengaturan Permainan")]
-    public int totalQueueLength = 5;
+    public int totalQueueLength = 4;
     public int playerScore = 0;
 
     [Header("UI References (World Space Canvas)")]
@@ -267,10 +267,17 @@ public class QTEAyodanceController : MonoBehaviour
     void UpdateUI()
     {
         foreach (var icon in spawnedIcons)
-            Destroy(icon);
+        {
+            if (icon != null)
+            {
+                icon.transform.SetParent(null, false);
+                Destroy(icon);
+            }
+        }
         spawnedIcons.Clear();
 
-        for (int i = visibleQueue.Count - 1; i >= 0; i--)
+        // Loop maju: visibleQueue[0] di paling kiri, antrean baru masuk dari paling kanan
+        for (int i = 0; i < visibleQueue.Count; i++)
         {
             GameObject obj = Instantiate(iconPrefab, hudContainer);
 
