@@ -890,11 +890,33 @@
                 },
                 {
                     "name": "",
+                    "id": "7ab743c1-8493-41bb-895f-a65949af3ead",
+                    "path": "<Keyboard>/s",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "HitA",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "df989605-91e1-4be0-b2b7-21396699eb46",
                     "path": "<Gamepad>/buttonWest",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Gamepad",
+                    "action": "HitX",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "66f1d4bb-38bb-4b4e-88b3-b4a69c2dc5b5",
+                    "path": "<Keyboard>/a",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
                     "action": "HitX",
                     "isComposite": false,
                     "isPartOfComposite": false
@@ -912,11 +934,33 @@
                 },
                 {
                     "name": "",
+                    "id": "6296a42e-e127-47f8-a4ea-4b265a81840b",
+                    "path": "<Keyboard>/d",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "HitB",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "39c43bb2-648e-4bfc-8dd3-80f7850a37f9",
                     "path": "<Gamepad>/buttonNorth",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Gamepad",
+                    "action": "HitY",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "25d0a8ef-2327-4acb-8351-530de22bc838",
+                    "path": "<Keyboard>/w",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
                     "action": "HitY",
                     "isComposite": false,
                     "isPartOfComposite": false

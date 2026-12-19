@@ -2666,6 +2666,9 @@ MonoBehaviour:
   joinPromptSpacing: 8
   joinPromptMaxWidth: 0.9
   pressIconSpritePlayStation: {fileID: 21300000, guid: 7d893da02ebb5dc499e8b0a616eea201, type: 3}
+  bumpBlinkDuration: 0.6
+  bumpBlinkCount: 3
+  bumpBlinkMinAlpha: 0.2
   startButton: {fileID: 1095978373}
   minPlayersToStart: 2
   disabledStartAlpha: 0.4
