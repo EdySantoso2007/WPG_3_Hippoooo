@@ -23,10 +23,10 @@ using UnityEngine.UI;
 //    (notepad berwarna default, belum memilih). Keyboard masuk lewat tombol E.
 // 1. Controller tersambung: teks "Player N" + ikon "press X/Kotak" untuk mulai memilih warna.
 // 2. Player tekan X  : mulai memilih warna, notepad berwarna (default posisi 1 Merah, 2 Biru, dst,
-//                      loncat ke warna kosong berikutnya kalau sudah dikunci player lain).
+//                      loncat ke warna kosong berikutnya kalau sedang dipilih atau sudah dikunci player lain).
 //                      Kiri/kanan (analog, D-pad, A/D, panah) = ganti warna.
 //                      Sprite kiri/kanan notepad (leftArrows/rightArrows) tampil selama memilih.
-// 3. Tekan X lagi    : warna dikunci + ikon check. Warna itu hilang dari pilihan player lain.
+// 3. Tekan X lagi    : warna dikunci + ikon check. Warna yang sedang dipilih maupun yang dikunci tidak bisa diambil player lain.
 // 4. B / Esc         : setelah confirm = buka kunci warna, saat memilih = kembali ke menu utama.
 //                      Dari "Player N" / device yang belum join juga kembali ke menu.
 //                      Gamepad dicabut = slot-nya kosong lagi.
@@ -761,13 +761,16 @@ public class RoomManager : MonoBehaviour
 
     // ---------- Warna ----------
 
-    // Warna ini sudah dikunci (confirm) oleh player selain ignoreSlot?
+    // Warna ini sedang dipakai player selain ignoreSlot? Warna yang SEDANG DIPILIH
+    // (belum confirm) juga dihitung, jadi dua player tidak bisa berada di warna yang sama.
+    // Konsekuensi: kalau 4 player memilih bersamaan, semua warna terpakai dan tidak ada
+    // yang bisa pindah warna sampai ada yang mundur.
     private bool IsColorLocked(int color, int ignoreSlot)
     {
         for (int i = 0; i < slots.Length; i++)
         {
             if (i == ignoreSlot || slots[i] == null) continue;
-            if (slots[i].state == SlotState.Confirmed && slots[i].colorIndex == color)
+            if (slots[i].state != SlotState.Connected && slots[i].colorIndex == color)
                 return true;
         }
         return false;
