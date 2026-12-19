@@ -2613,7 +2613,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1eaa4c43f6ab50c4aae49c054142d63f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RoomManager
-  gameSceneName: MiniGame1
+  gameSceneName: MiniGame2
   noteImages:
   - {fileID: 1502441360}
   - {fileID: 378173627}
