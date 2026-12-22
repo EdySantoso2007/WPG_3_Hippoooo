@@ -10,6 +10,17 @@ public class QTEAyodanceController : MonoBehaviour
     public enum QTEKey { A, X, B, Y }
     public enum InputScheme { Xbox, PlayStation, Keyboard }
 
+    private class IconSlot
+    {
+        public GameObject obj;
+        public Transform transform;
+        public RectTransform rectTransform;
+        public Image image;
+        public Outline outline;
+        public bool hasColorInitialized;
+        public Color lastBaseColor;
+    }
+
     [Header("Pengaturan Player / PC")]
     [Tooltip("1-4. Harus sama dengan index warna di lobi: 1 Merah, 2 Biru, 3 Hijau, 4 Kuning.")]
     public int playerID = 1;
@@ -36,6 +47,25 @@ public class QTEAyodanceController : MonoBehaviour
     [Tooltip("Objek yang disembunyikan kalau slot warna ini tidak ada pemainnya. Kosong = hudContainer.")]
     public GameObject hudRoot;
 
+    [Header("Highlight Tombol Paling Kiri (Target Berikutnya)")]
+    public bool highlightFirstIcon = true;
+    [Tooltip("Skala tombol paling kiri. Jika sebelumnya kamu mengecilkan lewat iconPrefab scale, sesuaikan angkanya.")]
+    public float firstIconScale = 1.12f;
+    [Tooltip("Besar denyut naik-turun di sekitar First Icon Scale.")]
+    public float pulseAmount = 0.05f;
+    public float pulseSpeed = 6f;
+
+    [Header("Redupkan Tombol Antrean (Indeks 2-4)")]
+    public bool dimOtherIcons = true;
+    public float otherIconScale = 0.82f;
+    public Color otherIconColor = new Color(0.62f, 0.62f, 0.62f, 0.72f);
+
+    [Header("Outline Highlight Tombol Paling Kiri")]
+    public bool useFirstIconOutline = true;
+    public Color firstIconOutlineColor = new Color(1f, 0.92f, 0.2f, 1f);
+    [Range(0.01f, 0.15f)]
+    public float outlineThicknessPercent = 0.04f;
+
     [Header("Efek Feedback (opsional)")]
     public QTEFeedbackEffect feedback;
     public Transform wrongFlashObject;
@@ -59,8 +89,12 @@ public class QTEAyodanceController : MonoBehaviour
     [FormerlySerializedAs("kbY")] public Sprite kbW;
 
     private InputScheme currentScheme = InputScheme.Keyboard;
-    private List<QTEKey> visibleQueue = new List<QTEKey>();
-    private List<GameObject> spawnedIcons = new List<GameObject>();
+    private readonly List<QTEKey> visibleQueue = new List<QTEKey>();
+    private readonly List<IconSlot> iconPool = new List<IconSlot>();
+
+    private Transform firstIconTransform;
+    private Outline firstIconOutline;
+    private float pulseTimer;
 
     private InputActionAsset actions;
     private InputActionMap map;
@@ -124,6 +158,25 @@ public class QTEAyodanceController : MonoBehaviour
     void Start()
     {
         if (playerActive) StartQTE();
+    }
+
+    void Update()
+    {
+        if (!highlightFirstIcon || firstIconTransform == null) return;
+
+        pulseTimer += Time.unscaledDeltaTime;
+        float wave = Mathf.Sin(pulseTimer * pulseSpeed); // -1..1
+
+        float scale = Mathf.Max(0.1f, firstIconScale + wave * pulseAmount);
+        firstIconTransform.localScale = Vector3.one * scale;
+
+        if (useFirstIconOutline && firstIconOutline != null)
+        {
+            float alphaFactor = Mathf.Lerp(0.55f, 1f, (wave + 1f) * 0.5f);
+            Color c = firstIconOutlineColor;
+            c.a = firstIconOutlineColor.a * alphaFactor;
+            firstIconOutline.effectColor = c;
+        }
     }
 
     // ───────────────────────── Device dari lobi ─────────────────────────
@@ -264,34 +317,133 @@ public class QTEAyodanceController : MonoBehaviour
         }
     }
 
-    void UpdateUI()
-    {
-        foreach (var icon in spawnedIcons)
-        {
-            if (icon != null)
-            {
-                icon.transform.SetParent(null, false);
-                Destroy(icon);
-            }
-        }
-        spawnedIcons.Clear();
+    // ───────────────────────── Object Pool UI ─────────────────────────
 
-        // Loop maju: visibleQueue[0] di paling kiri, antrean baru masuk dari paling kanan
-        for (int i = 0; i < visibleQueue.Count; i++)
+    void EnsurePool(int requiredCount)
+    {
+        // Bersihkan referensi jika ada objek slot yang terhapus dari luar
+        for (int i = iconPool.Count - 1; i >= 0; i--)
+        {
+            if (iconPool[i] == null || iconPool[i].obj == null)
+                iconPool.RemoveAt(i);
+        }
+
+        bool poolChanged = false;
+
+        while (iconPool.Count < requiredCount)
         {
             GameObject obj = Instantiate(iconPrefab, hudContainer);
+            Transform tr = obj.transform;
+            tr.localScale = Vector3.one;
+            Vector3 lp = tr.localPosition;
+            tr.localPosition = new Vector3(lp.x, lp.y, 0f);
 
-            obj.transform.localScale = Vector3.one;
-            obj.transform.localPosition = new Vector3(obj.transform.localPosition.x, obj.transform.localPosition.y, 0f);
+            iconPool.Add(new IconSlot
+            {
+                obj = obj,
+                transform = tr,
+                rectTransform = obj.GetComponent<RectTransform>(),
+                image = obj.GetComponent<Image>(),
+                outline = obj.GetComponent<Outline>(),
+                hasColorInitialized = false
+            });
 
-            Image img = obj.GetComponent<Image>();
-            if (img != null)
-                img.sprite = GetSprite(visibleQueue[i]);
-
-            spawnedIcons.Add(obj);
+            poolChanged = true;
         }
 
-        if (wrongFlashObject != null)
+        // Aktifkan slot yang dipakai, nonaktifkan sisanya tanpa Destroy
+        for (int i = 0; i < iconPool.Count; i++)
+        {
+            bool shouldBeActive = i < requiredCount;
+            if (iconPool[i].obj.activeSelf != shouldBeActive)
+            {
+                iconPool[i].obj.SetActive(shouldBeActive);
+                poolChanged = true;
+            }
+        }
+
+        if (poolChanged && wrongFlashObject != null)
             wrongFlashObject.SetAsLastSibling();
+    }
+
+    void UpdateUI()
+    {
+        firstIconTransform = null;
+        firstIconOutline = null;
+        pulseTimer = 0f;
+
+        if (iconPrefab == null || hudContainer == null) return;
+
+        int count = visibleQueue.Count;
+        EnsurePool(count);
+
+        // Slot 0 selalu di paling kiri, hanya sprite yang diganti (tanpa Instantiate/Destroy)
+        for (int i = 0; i < count; i++)
+        {
+            IconSlot slot = iconPool[i];
+            bool isFirst = (i == 0);
+
+            if (highlightFirstIcon)
+            {
+                float targetScale = isFirst ? firstIconScale : otherIconScale;
+                slot.transform.localScale = Vector3.one * targetScale;
+            }
+            else
+            {
+                slot.transform.localScale = Vector3.one;
+            }
+
+            if (slot.image != null)
+            {
+                slot.image.sprite = GetSprite(visibleQueue[i]);
+
+                Color targetBaseColor = (highlightFirstIcon && !isFirst && dimOtherIcons)
+                    ? otherIconColor
+                    : Color.white;
+
+                // Hanya set warna dasar saat pertama kali atau berubah, agar tidak menimpa flash merah yang sedang berjalan
+                if (!slot.hasColorInitialized || slot.lastBaseColor != targetBaseColor)
+                {
+                    slot.image.color = targetBaseColor;
+                    slot.lastBaseColor = targetBaseColor;
+                    slot.hasColorInitialized = true;
+                }
+            }
+
+            if (highlightFirstIcon && isFirst)
+            {
+                firstIconTransform = slot.transform;
+
+                if (useFirstIconOutline && slot.image != null)
+                {
+                    if (slot.outline == null)
+                        slot.outline = slot.obj.AddComponent<Outline>();
+
+                    RectTransform rt = slot.rectTransform;
+                    float refSize = rt != null ? Mathf.Max(rt.rect.width, rt.rect.height) : 0f;
+                    if (refSize <= 0.0001f && rt != null)
+                        refSize = Mathf.Max(rt.sizeDelta.x, rt.sizeDelta.y);
+
+                    float thickness = Mathf.Max(0.0001f, refSize * outlineThicknessPercent);
+                    Vector2 targetDist = new Vector2(thickness, -thickness);
+
+                    slot.outline.enabled = true;
+                    slot.outline.effectColor = firstIconOutlineColor;
+                    if (slot.outline.effectDistance != targetDist)
+                        slot.outline.effectDistance = targetDist;
+                    slot.outline.useGraphicAlpha = true;
+
+                    firstIconOutline = slot.outline;
+                }
+                else if (slot.outline != null)
+                {
+                    slot.outline.enabled = false;
+                }
+            }
+            else if (slot.outline != null)
+            {
+                slot.outline.enabled = false;
+            }
+        }
     }
 }
