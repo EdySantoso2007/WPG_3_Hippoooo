@@ -7,6 +7,30 @@ public class NPCPasserbySpawner : MonoBehaviour
     public Transform spawnPoint;
     public Transform despawnPoint;
 
+    [Header("Titik Berhenti Berurutan (PC1 -> PC2 -> PC3 -> PC4)")]
+    [Tooltip("Drag QTE_Canvas (atau QTE_Container) milik PC1, PC2, PC3, PC4 secara berurutan.")]
+    public Transform[] stopPoints;
+    [Tooltip("Centang agar posisi Y & Z tetap mengikuti jalur Spawn-Despawn (tidak menabrak meja/melayang).")]
+    public bool lockStopPointsToLaneYZ = true;
+    [Tooltip("Geser sedikit posisi berhenti di sumbu X jika visual hippo kurang pas di tengah sequence.")]
+    public float stopXOffset = 0f;
+
+    [Header("Durasi Berhenti di Tiap PC (detik)")]
+    public float minStopDuration = 2.0f;
+    public float maxStopDuration = 3.5f;
+    [Tooltip("Centang = ganti ke animasi WorkerIdle saat berhenti. Tidak dicentang = tetap animasi lari di tempat.")]
+    public bool playIdleWhenStopped = true;
+
+    [Header("Hadap Kamera Saat Berhenti")]
+    [Tooltip("Centang agar NPC berputar menghadap kamera ketika berhenti di tiap PC.")]
+    public bool faceCameraWhenStopped = true;
+    [Tooltip("Opsional. Kosongkan untuk otomatis memakai Main Camera.")]
+    public Transform targetCamera;
+    [Tooltip("Kecepatan putar badan. 0 = langsung menghadap instan.")]
+    public float turnSpeed = 10f;
+    [Tooltip("Centang agar NPC tetap tegak lurus (tidak miring ke atas/bawah mengikuti posisi Y kamera).")]
+    public bool keepUprightWhenFacingCamera = true;
+
     [Header("Prefab NPC")]
     public GameObject[] npcPrefabs;
 
@@ -35,8 +59,20 @@ public class NPCPasserbySpawner : MonoBehaviour
     public float animatorPlaybackSpeed = 0.7f;
 
     private GameObject currentNPC;
+    private Animator[] currentAnimators;
     private float currentSpeed;
-    private float travelProgress;
+
+    private readonly List<Vector3> routeTargets = new List<Vector3>();
+    private int currentTargetIndex;
+    private Vector3 segmentStartPos;
+    private float segmentProgress;
+
+    private bool isPausedAtStop;
+    private float stopTimer;
+
+    private Quaternion targetRotation = Quaternion.identity;
+    private bool hasTargetRotation;
+
     private float waitTimer;
     private bool isWaiting;
 
@@ -56,26 +92,81 @@ public class NPCPasserbySpawner : MonoBehaviour
     {
         if (spawnPoint == null || despawnPoint == null) return;
 
-        // 1. Jika ada NPC aktif, gerakkan berdasarkan progres 0..1 (kebal dorongan collider/gravitasi)
+        // 1. Jika sedang ada NPC aktif
         if (currentNPC != null)
         {
-            float totalDistance = Vector3.Distance(spawnPoint.position, despawnPoint.position);
-            if (totalDistance <= 0.001f)
+            // Sedang berhenti di depan salah satu PC
+            if (isPausedAtStop)
+            {
+                if (faceCameraWhenStopped)
+                {
+                    UpdateCameraTargetRotation(snapImmediate: false);
+                }
+                ApplyRotation();
+
+                stopTimer -= Time.deltaTime;
+                if (stopTimer <= 0f)
+                {
+                    isPausedAtStop = false;
+                    currentTargetIndex++;
+
+                    if (currentTargetIndex >= routeTargets.Count)
+                    {
+                        DespawnCurrentNPC();
+                        return;
+                    }
+
+                    segmentStartPos = currentNPC.transform.position;
+                    segmentProgress = 0f;
+                    SetMoveTargetRotation(segmentStartPos, routeTargets[currentTargetIndex], snapImmediate: false);
+                    SetAnimatorMoving(true);
+                }
+                return;
+            }
+
+            // Sedang bergerak menuju titik berikutnya (Stop PC atau Despawn)
+            if (currentTargetIndex >= routeTargets.Count)
             {
                 DespawnCurrentNPC();
                 return;
             }
 
-            travelProgress += (currentSpeed / totalDistance) * Time.deltaTime;
-            currentNPC.transform.position = Vector3.Lerp(
-                spawnPoint.position,
-                despawnPoint.position,
-                Mathf.Clamp01(travelProgress)
-            );
+            Vector3 targetPos = routeTargets[currentTargetIndex];
+            float totalDistance = Vector3.Distance(segmentStartPos, targetPos);
 
-            if (travelProgress >= 1f)
+            if (totalDistance <= 0.001f)
             {
-                DespawnCurrentNPC();
+                segmentProgress = 1f;
+            }
+            else
+            {
+                segmentProgress += (currentSpeed / totalDistance) * Time.deltaTime;
+            }
+
+            currentNPC.transform.position = Vector3.Lerp(
+                segmentStartPos,
+                targetPos,
+                Mathf.Clamp01(segmentProgress)
+            );
+            ApplyRotation();
+
+            if (segmentProgress >= 1f)
+            {
+                bool isStopPoint = currentTargetIndex < routeTargets.Count - 1;
+                if (isStopPoint)
+                {
+                    isPausedAtStop = true;
+                    float minD = Mathf.Max(0f, Mathf.Min(minStopDuration, maxStopDuration));
+                    float maxD = Mathf.Max(minD, Mathf.Max(minStopDuration, maxStopDuration));
+                    stopTimer = Random.Range(minD, maxD);
+
+                    if (playIdleWhenStopped) SetAnimatorMoving(false);
+                    if (faceCameraWhenStopped) UpdateCameraTargetRotation(snapImmediate: turnSpeed <= 0f);
+                }
+                else
+                {
+                    DespawnCurrentNPC();
+                }
             }
             return;
         }
@@ -108,17 +199,15 @@ public class NPCPasserbySpawner : MonoBehaviour
             return;
         }
 
+        BuildRoute();
+
         Vector3 startPos = spawnPoint.position;
-        Vector3 dir = despawnPoint.position - startPos;
-        Quaternion rot = Quaternion.identity;
-
-        if (faceMoveDirection && dir.sqrMagnitude > 0.0001f)
-        {
-            rot = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, modelYawOffset, 0f);
-        }
-
-        currentNPC = Instantiate(prefab, startPos, rot);
-        travelProgress = 0f;
+        currentNPC = Instantiate(prefab, startPos, Quaternion.identity);
+        currentTargetIndex = 0;
+        segmentStartPos = startPos;
+        segmentProgress = 0f;
+        isPausedAtStop = false;
+        hasTargetRotation = false;
 
         if (disablePhysicsOnSpawn)
         {
@@ -137,18 +226,138 @@ public class NPCPasserbySpawner : MonoBehaviour
         float highSpeed = Mathf.Max(lowSpeed, Mathf.Max(minSpeed, maxSpeed));
         currentSpeed = Random.Range(lowSpeed, highSpeed);
 
-        foreach (Animator anim in currentNPC.GetComponentsInChildren<Animator>(true))
-        {
-            anim.applyRootMotion = false;
-            anim.speed = Mathf.Max(0f, animatorPlaybackSpeed);
+        currentAnimators = currentNPC.GetComponentsInChildren<Animator>(true);
 
-            if (!string.IsNullOrEmpty(speedFloatParameter) && HasParameter(anim, speedFloatParameter, AnimatorControllerParameterType.Float))
+        if (routeTargets.Count > 0)
+        {
+            SetMoveTargetRotation(startPos, routeTargets[0], snapImmediate: true);
+        }
+        SetAnimatorMoving(true);
+
+        isWaiting = false;
+    }
+
+    private void BuildRoute()
+    {
+        routeTargets.Clear();
+
+        if (stopPoints != null)
+        {
+            for (int i = 0; i < stopPoints.Length; i++)
             {
-                anim.SetFloat(speedFloatParameter, Mathf.Max(currentSpeed, animatorSpeedValue));
+                if (stopPoints[i] != null)
+                {
+                    routeTargets.Add(ResolveStopPosition(stopPoints[i]));
+                }
             }
         }
 
-        isWaiting = false;
+        routeTargets.Add(despawnPoint.position);
+    }
+
+    private Vector3 ResolveStopPosition(Transform stopTransform)
+    {
+        Vector3 target = stopTransform.position;
+        if (!lockStopPointsToLaneYZ || spawnPoint == null || despawnPoint == null)
+        {
+            target.x += stopXOffset;
+            return target;
+        }
+
+        Vector3 start = spawnPoint.position;
+        Vector3 end = despawnPoint.position;
+
+        float x = target.x + stopXOffset;
+        float y = start.y;
+        float z = start.z;
+
+        if (!Mathf.Approximately(start.x, end.x))
+        {
+            float t = Mathf.Clamp01(Mathf.InverseLerp(start.x, end.x, x));
+            y = Mathf.Lerp(start.y, end.y, t);
+            z = Mathf.Lerp(start.z, end.z, t);
+        }
+
+        return new Vector3(x, y, z);
+    }
+
+    private void SetMoveTargetRotation(Vector3 from, Vector3 to, bool snapImmediate)
+    {
+        if (!faceMoveDirection || currentNPC == null) return;
+
+        Vector3 dir = to - from;
+        if (dir.sqrMagnitude > 0.0001f)
+        {
+            targetRotation = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, modelYawOffset, 0f);
+            hasTargetRotation = true;
+            if (snapImmediate || turnSpeed <= 0f)
+            {
+                currentNPC.transform.rotation = targetRotation;
+            }
+        }
+    }
+
+    private void UpdateCameraTargetRotation(bool snapImmediate)
+    {
+        if (currentNPC == null) return;
+
+        Transform cam = targetCamera != null
+            ? targetCamera
+            : (Camera.main != null ? Camera.main.transform : null);
+        if (cam == null) return;
+
+        Vector3 dir = cam.position - currentNPC.transform.position;
+        if (keepUprightWhenFacingCamera) dir.y = 0f;
+
+        if (dir.sqrMagnitude > 0.0001f)
+        {
+            targetRotation = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, modelYawOffset, 0f);
+            hasTargetRotation = true;
+            if (snapImmediate || turnSpeed <= 0f)
+            {
+                currentNPC.transform.rotation = targetRotation;
+            }
+        }
+    }
+
+    private void ApplyRotation()
+    {
+        if (!hasTargetRotation || currentNPC == null) return;
+
+        if (turnSpeed <= 0f)
+        {
+            currentNPC.transform.rotation = targetRotation;
+        }
+        else
+        {
+            currentNPC.transform.rotation = Quaternion.Slerp(
+                currentNPC.transform.rotation,
+                targetRotation,
+                turnSpeed * Time.deltaTime
+            );
+        }
+    }
+
+    private void SetAnimatorMoving(bool isMoving)
+    {
+        if (currentAnimators == null) return;
+
+        float targetSpeed = isMoving ? Mathf.Max(currentSpeed, animatorSpeedValue) : 0f;
+        float targetPlayback = isMoving ? Mathf.Max(0f, animatorPlaybackSpeed) : 1f;
+
+        for (int i = 0; i < currentAnimators.Length; i++)
+        {
+            Animator anim = currentAnimators[i];
+            if (anim == null) continue;
+
+            anim.applyRootMotion = false;
+            anim.speed = targetPlayback;
+
+            if (!string.IsNullOrEmpty(speedFloatParameter) && HasParameter(anim, speedFloatParameter, AnimatorControllerParameterType.Float))
+            {
+                anim.SetFloat(speedFloatParameter, targetSpeed);
+            }
+        }
     }
 
     private void DespawnCurrentNPC()
@@ -158,7 +367,11 @@ public class NPCPasserbySpawner : MonoBehaviour
             Destroy(currentNPC);
             currentNPC = null;
         }
-        travelProgress = 0f;
+        currentAnimators = null;
+        routeTargets.Clear();
+        isPausedAtStop = false;
+        hasTargetRotation = false;
+        segmentProgress = 0f;
         StartWaitTimer();
     }
 
@@ -200,7 +413,24 @@ public class NPCPasserbySpawner : MonoBehaviour
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(despawnPoint.position, 0.12f);
 
+        Vector3 prev = spawnPoint.position;
+        if (stopPoints != null)
+        {
+            Gizmos.color = Color.cyan;
+            for (int i = 0; i < stopPoints.Length; i++)
+            {
+                if (stopPoints[i] == null) continue;
+                Vector3 stopPos = ResolveStopPosition(stopPoints[i]);
+                Gizmos.DrawWireSphere(stopPos, 0.10f);
+
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawLine(prev, stopPos);
+                Gizmos.color = Color.cyan;
+                prev = stopPos;
+            }
+        }
+
         Gizmos.color = Color.yellow;
-        Gizmos.DrawLine(spawnPoint.position, despawnPoint.position);
+        Gizmos.DrawLine(prev, despawnPoint.position);
     }
 }
